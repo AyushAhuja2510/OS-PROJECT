@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="AI-powered system call logger and analyzer dashboard. Monitor Linux system calls, detect anomalies, and visualize security insights in real-time.">
+    <title>AI System Call Logger — Dashboard</title>
+
+    <!-- Stylesheets -->
+    <link rel="stylesheet" href="styles.css">
+
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+
+    <!-- Favicon (data URI — terminal icon) -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛡️</text></svg>">
+</head>
+<body>
+
+<div class="app">
+
+    <!-- ══════════════════════════════════════════════
+         HEADER
+         ══════════════════════════════════════════════ -->
+    <header class="header" id="header">
+        <div class="header-left">
+            <div class="header-icon">🛡️</div>
+            <div>
+                <h1 class="header-title">System Call Logger</h1>
+                <p class="header-subtitle">AI-Powered Anomaly Detection Dashboard</p>
+            </div>
+        </div>
+        <div class="header-right">
+            <div class="status-badge" id="status-badge">
+                <span class="status-dot" id="status-dot"></span>
+                <span id="status-text">Connecting...</span>
+            </div>
+            <button class="btn btn-outline btn-sm" id="btn-toggle-alerts" title="Enable/Disable Notifications">
+                🔔 Alerts: On
+            </button>
+            <button class="btn btn-outline btn-sm" id="btn-export" title="Export logs as CSV">
+                📥 Export
+            </button>
+            <button class="btn btn-primary btn-sm" id="btn-analyze" title="Run AI anomaly detection">
+                🤖 Run AI Analysis
+            </button>
+            <button class="btn btn-outline btn-sm" id="btn-stop-analyze" title="Stop AI analysis and clear results" style="display: none;">
+                ⏹ Stop Analysis
+            </button>
+        </div>
+    </header>
+
+    <!-- ══════════════════════════════════════════════
+         QUICK STATS BAR
+         ══════════════════════════════════════════════ -->
+    <div class="stats-bar" id="stats-bar">
+        <div class="stat-card" id="stat-total">
+            <div class="stat-label">Total Entries</div>
+            <div class="stat-value accent" id="stat-total-value">—</div>
+            <div class="stat-detail" id="stat-total-detail">loading...</div>
+        </div>
+        <div class="stat-card" id="stat-processes">
+            <div class="stat-label">Unique Processes</div>
+            <div class="stat-value" id="stat-processes-value">—</div>
+            <div class="stat-detail" id="stat-processes-detail">loading...</div>
+        </div>
+        <div class="stat-card" id="stat-top-syscall">
+            <div class="stat-label">Top Syscall</div>
+            <div class="stat-value" id="stat-syscall-value">—</div>
+            <div class="stat-detail" id="stat-syscall-detail">loading...</div>
+        </div>
+        <div class="stat-card danger" id="stat-anomalies">
+            <div class="stat-label">Anomalies Detected</div>
+            <div class="stat-value danger" id="stat-anomalies-value">—</div>
+            <div class="stat-detail" id="stat-anomalies-detail">run analysis to detect</div>
+        </div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════
+         MAIN CONTENT GRID
+         ══════════════════════════════════════════════ -->
+    <div class="main-grid">
+
+        <!-- ─── Live System Call Logs ─── -->
+        <div class="card full-width" id="logs-card">
+            <div class="card-header">
+                <div class="card-title">
+                    <span class="card-title-icon">📋</span>
+                    Live System Call Logs
+                    <span class="status-badge" style="font-size: 0.7rem; padding: 3px 8px;" id="log-count-badge">
+                        <span id="log-count-text">0 entries</span>
+                    </span>
+                </div>
+                <div class="card-actions">
+                    <button class="btn btn-outline btn-sm" id="btn-refresh-logs">🔄 Refresh</button>
+                    <button class="btn btn-outline btn-sm" id="btn-clear-filters">✕ Clear Filters</button>
+                </div>
+            </div>
+
+            <!-- Filters -->
+            <div class="filters" id="filters-bar">
+                <input type="number" class="filter-input" id="filter-pid" placeholder="Filter by PID..." title="Enter Process ID">
+                <input type="text" class="filter-input" id="filter-process" placeholder="Filter by process name..." title="Enter process name">
+                <select class="filter-select" id="filter-syscall" title="Filter by syscall type">
+                    <option value="">All Syscalls</option>
+                    <option value="open">open</option>
+                    <option value="read">read</option>
+                    <option value="write">write</option>
+                    <option value="execve">execve</option>
+                </select>
+                <select class="filter-select" id="filter-limit" title="Number of entries to display">
+                    <option value="50">Last 50</option>
+                    <option value="100" selected>Last 100</option>
+                    <option value="200">Last 200</option>
+                    <option value="500">Last 500</option>
+                    <option value="">All</option>
+                </select>
+            </div>
+
+            <!-- Log Table -->
+            <div class="table-wrapper" id="table-wrapper">
+                <table class="log-table" id="log-table">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Timestamp</th>
+                            <th>PID</th>
+                            <th>Process</th>
+                            <th>Syscall</th>
+                        </tr>
+                    </thead>
+                    <tbody id="log-tbody">
+                        <!-- Rows populated by JS -->
+                    </tbody>
+                </table>
+
+                <!-- Empty state -->
+                <div class="empty-state" id="logs-empty" style="display: none;">
+                    <div class="empty-state-icon">📭</div>
+                    <div class="empty-state-text">No log entries found</div>
+                    <div class="empty-state-sub">Waiting for data from the backend...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ─── Activity Timeline Chart ─── -->
+        <div class="card full-width" id="chart-timeline-card">
+            <div class="card-header">
+                <div class="card-title">
+                    <span class="card-title-icon">📈</span>
+                    System Activity Timeline
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="chart-container" style="height: 250px;">
+                    <canvas id="chart-timeline"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- ─── Syscall Frequency Chart ─── -->
+        <div class="card" id="chart-syscall-card">
+            <div class="card-header">
+                <div class="card-title">
+                    <span class="card-title-icon">📊</span>
+                    Syscall Distribution
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="chart-container">
+                    <canvas id="chart-syscall"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- ─── Top Processes Chart ─── -->
+        <div class="card" id="chart-process-card">
+            <div class="card-header">
+                <div class="card-title">
+                    <span class="card-title-icon">⚙️</span>
+                    Top Active Processes
+                </div>
+            </div>
+            <div class="card-body">
+                <div class="chart-container">
+                    <canvas id="chart-processes"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- ─── AI Detection Results ─── -->
+        <div class="card full-width" id="analysis-card">
+            <div class="card-header">
+                <div class="card-title">
+                    <span class="card-title-icon">🤖</span>
+                    AI Anomaly Detection Results
+                </div>
+                <div class="card-actions">
+                    <button class="btn btn-outline btn-sm" id="btn-stop-analyze-2" style="display: none; margin-right: 8px;">
+                        ⏹ Stop Analysis
+                    </button>
+                    <button class="btn btn-danger btn-sm" id="btn-analyze-2">
+                        ⚡ Analyze Now
+                    </button>
+                </div>
+            </div>
+            <div class="card-body">
+                <div id="analysis-results">
+                    <div class="empty-state" id="analysis-empty">
+                        <div class="empty-state-icon">🔍</div>
+                        <div class="empty-state-text">No analysis performed yet</div>
+                        <div class="empty-state-sub">Click "Run AI Analysis" to detect anomalous behavior</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div><!-- /main-grid -->
+
+</div><!-- /app -->
+
+<!-- ═══ Toast Container ═══ -->
+<div class="toast-container" id="toast-container"></div>
+
+<!-- ═══ Application Script ═══ -->
+<script src="app.js"></script>
+
+</body>
+</html>
